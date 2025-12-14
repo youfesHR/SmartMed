@@ -1,0 +1,41 @@
+{
+    "HomePage": {
+        "title": "SmartMed Connect",
+        "subtitle": "Votre Santé, Connectée."
+    },
+    "Auth": {
+        "login": "Connexion",
+        "signup": "S'inscrire",
+        "email": "Email",
+        "password": "Mot de passe",
+        "firstName": "Prénom",
+        "lastName": "Nom",
+        "role": "Je suis",
+        "patient": "Patient",
+        "doctor": "Médecin",
+        "specialty": "Spécialité",
+        "licenseNumber": "Numéro de licence",
+        "consultationFee": "Frais de consultation",
+        "sendOtp": "Envoyer OTP",
+        "verifyOtp": "Vérifier OTP",
+        "otpCode": "Code OTP",
+        "loginButton": "Se connecter",
+        "signupButton": "Créer un compte",
+        "alreadyHaveAccount": "Vous avez déjà un compte?",
+        "dontHaveAccount": "Vous n'avez pas de compte?"
+    },
+    "AdminPatients": {
+        "title": "Gestion des Patients",
+        "subtitle": "Gérer les patients et exporter les dossiers médicaux individuels",
+        "searchPlaceholder": "Rechercher par nom ou email...",
+        "patient": "Patient",
+        "contact": "Contact",
+        "joined": "Inscrit",
+        "records": "Dossiers",
+        "actions": "Actions",
+        "loadingPatients": "Chargement des patients...",
+        "noPatients": "Aucun patient trouvé",
+        "noPhone": "Pas de téléphone",
+        "exportFhir": "Exporter FHIR"
+    }
+}

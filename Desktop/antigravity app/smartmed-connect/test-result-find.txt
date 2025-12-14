@@ -1,0 +1,4 @@
+STARTING FIND TEST
+Testing gemini-flash-latest...
+SUCCESS with gemini-flash-latest: Hi there! How can I help you today?
+!!! TERMINATING SUCCESS !!!

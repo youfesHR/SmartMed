@@ -1,0 +1,505 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  passwordHash  String
+  role          String    @default("PATIENT") // PATIENT, DOCTOR, ADMIN
+  isVerified    Boolean   @default(false)
+  languagePref  String    @default("en")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  patientProfile PatientProfile?
+  doctorProfile  DoctorProfile?
+  adminProfile   AdminProfile?
+
+  sentMessages     Message[] @relation("SentMessages")
+  receivedMessages Message[] @relation("ReceivedMessages")
+  notifications    Notification[]
+  chatbotSettings  ChatbotSettings?
+}
+
+model PatientProfile {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id])
+  firstName String
+  lastName  String
+  phone     String?
+  dob       DateTime?
+  gender    String?
+  address   String?
+  
+  // Profile Completion Fields
+  nationality      String?
+  profilePicture   String?
+  isProfileComplete Boolean @default(false)
+  
+  medicalHistory String? // Summary or JSON
+  
+  appointments   Appointment[]
+  medicalRecords MedicalRecord[]
+  payments       Payment[]
+  accessRequests AccessRequest[]
+  prescriptions  Prescription[]
+  recordings     ConsultationRecording[]
+  
+  // Clinical Data
+  conditions     Condition[]
+  allergies      Allergy[]
+  immunizations  Immunization[]
+  vitalSigns     VitalSign[]
+  labResults     LabResult[]
+  procedures     Procedure[]
+  familyHistory  FamilyHistory[]
+}
+
+model DoctorProfile {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id])
+  firstName      String
+  lastName       String
+  specialty      String
+  licenseNumber  String
+  bio            String?
+  consultationFee Float
+  availability   String? // JSON structure for weekly availability
+  
+  // Profile Completion Fields
+  nationality      String?
+  profilePicture   String?
+  isProfileComplete Boolean @default(false)
+  
+  isApproved     Boolean  @default(false)
+  approvedBy     String?  // Admin ID who approved
+  approvedAt     DateTime?
+  createdAt      DateTime @default(now())
+  
+  appointments   Appointment[]
+  uploadedRecords MedicalRecord[]
+  payments       Payment[]
+  accessRequests AccessRequest[]
+  prescriptions  Prescription[]
+  templates      PrescriptionTemplate[]
+  recordings     ConsultationRecording[]
+  
+  // Clinical Data Entry
+  recordedConditions    Condition[]
+  recordedAllergies     Allergy[]
+  recordedImmunizations Immunization[]
+  recordedVitals        VitalSign[]
+  recordedLabs          LabResult[]
+  recordedProcedures    Procedure[]
+}
+
+model AdminProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id])
+  firstName     String
+  lastName      String
+  isSuperAdmin  Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  createdBy     String?  // ID of admin who created this account
+  
+  // Relations
+  auditLogs     AuditLog[]
+  createdAdmins AdminProfile[]  @relation("AdminHierarchy")
+  creator       AdminProfile?   @relation("AdminHierarchy", fields: [createdBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model Appointment {
+  id        String            @id @default(cuid())
+  patientId String
+  patient   PatientProfile    @relation(fields: [patientId], references: [id])
+  doctorId  String
+  doctor    DoctorProfile     @relation(fields: [doctorId], references: [id])
+  date      DateTime
+  status    String            @default("PENDING") // PENDING, CONFIRMED, CANCELLED, COMPLETED, RESCHEDULED
+  type      String            @default("ONLINE") // ONLINE, ONSITE
+  notes     String?
+  
+  // P2P Signaling
+  doctorPeerId  String?
+  patientPeerId String?
+
+  rescheduleCount Int         @default(0)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  
+  recordings ConsultationRecording[]
+}
+
+model MedicalRecord {
+  id          String   @id @default(cuid())
+  patientId   String
+  patient     PatientProfile @relation(fields: [patientId], references: [id])
+  doctorId    String?
+  doctor      DoctorProfile? @relation(fields: [doctorId], references: [id]) // Uploader
+  fileUrl     String
+  fileType    String // PDF, IMAGE, etc.
+  description String
+  createdAt   DateTime @default(now())
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  amount        Float
+  currency      String        @default("TND")
+  status        String        @default("PENDING") // PENDING, COMPLETED, FAILED
+  transactionId String?       // D17 Transaction ID
+  method        String        @default("D17")
+  
+  patientId     String
+  patient       PatientProfile @relation(fields: [patientId], references: [id])
+  doctorId      String?
+  doctor        DoctorProfile? @relation(fields: [doctorId], references: [id])
+  
+  createdAt     DateTime      @default(now())
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  content   String
+  senderId  String
+  sender    User     @relation("SentMessages", fields: [senderId], references: [id])
+  receiverId String
+  receiver  User     @relation("ReceivedMessages", fields: [receiverId], references: [id])
+  createdAt DateTime @default(now())
+  isRead    Boolean  @default(false)
+  isEdited  Boolean  @default(false)
+  editedAt  DateTime?
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  title     String
+  message   String
+  type      String   // INFO, WARNING, SUCCESS
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model AccessRequest {
+  id        String   @id @default(cuid())
+  patientId String
+  patient   PatientProfile @relation(fields: [patientId], references: [id])
+  doctorId  String
+  doctor    DoctorProfile @relation(fields: [doctorId], references: [id])
+  status    String   @default("PENDING") // PENDING, APPROVED, REJECTED
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@unique([patientId, doctorId])
+}
+
+model Prescription {
+  id              String   @id @default(cuid())
+  patientId       String
+  patient         PatientProfile @relation(fields: [patientId], references: [id])
+  doctorId        String
+  doctor          DoctorProfile @relation(fields: [doctorId], references: [id])
+  
+  diagnosis       String
+  allergies       String?  // Patient allergies
+  labTests        String?  // Recommended lab tests
+  followUpDate    DateTime?
+  validUntil      DateTime? // Optional validity period
+  
+  medications     PrescriptionMedication[]
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model PrescriptionMedication {
+  id              String   @id @default(cuid())
+  prescriptionId  String
+  prescription    Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  
+  medicationName  String
+  dosage          String   // e.g., "500mg"
+  frequency       String   // e.g., "Twice daily"
+  duration        String   // e.g., "7 days"
+  instructions    String?  // e.g., "Take with food"
+  
+  createdAt       DateTime @default(now())
+}
+
+model PrescriptionTemplate {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  diagnosis   String?
+  
+  doctorId    String?  // NULL for system templates
+  doctor      DoctorProfile? @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  
+  isSystem    Boolean  @default(false) // True for pre-built templates
+  
+  medications TemplateMedication[]
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model TemplateMedication {
+  id              String   @id @default(cuid())
+  templateId      String
+  template        PrescriptionTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  
+  medicationName  String
+  dosage          String
+  frequency       String
+  duration        String
+  instructions    String?
+  
+  createdAt       DateTime @default(now())
+}
+
+model ConsultationRecording {
+  id            String   @id @default(cuid())
+  appointmentId String
+  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  patientId     String
+  patient       PatientProfile @relation(fields: [patientId], references: [id])
+  doctorId      String
+  doctor        DoctorProfile @relation(fields: [doctorId], references: [id])
+  
+  filePath      String   // Local file system path
+  fileName      String   // Original filename
+  fileSize      Int      // In bytes
+  duration      Int?     // In seconds
+  mimeType      String   @default("video/webm")
+  
+  consentGiven  Boolean  @default(false) // Patient consent
+  
+  createdAt     DateTime @default(now())
+}
+
+// --- FHIR-Compliant Clinical Models ---
+
+model Condition {
+  id          String   @id @default(cuid())
+  patientId   String
+  patient     PatientProfile @relation(fields: [patientId], references: [id])
+  recorderId  String?
+  recorder    DoctorProfile? @relation(fields: [recorderId], references: [id])
+  
+  name        String   // e.g., "Type 2 Diabetes"
+  code        String?  // ICD-10 or SNOMED code
+  status      String   // active, recurrence, relapse, inactive, remission, resolved
+  category    String?  // problem-list-item, encounter-diagnosis
+  severity    String?  // mild, moderate, severe
+  
+  onsetDate   DateTime?
+  recordedDate DateTime @default(now())
+  note        String?
+}
+
+model Allergy {
+  id          String   @id @default(cuid())
+  patientId   String
+  patient     PatientProfile @relation(fields: [patientId], references: [id])
+  recorderId  String?
+  recorder    DoctorProfile? @relation(fields: [recorderId], references: [id])
+  
+  substance   String   // e.g., "Penicillin", "Peanuts"
+  code        String?  // RxNorm or SNOMED code
+  criticality String?  // low, high, unable-to-assess
+  category    String?  // food, medication, environment, biologic
+  
+  reaction    String?  // e.g., "Hives", "Anaphylaxis"
+  onsetDate   DateTime?
+  recordedDate DateTime @default(now())
+  note        String?
+}
+
+model Immunization {
+  id          String   @id @default(cuid())
+  patientId   String
+  patient     PatientProfile @relation(fields: [patientId], references: [id])
+  recorderId  String?
+  recorder    DoctorProfile? @relation(fields: [recorderId], references: [id])
+  
+  vaccineName String   // e.g., "Influenza", "COVID-19"
+  code        String?  // CVX code
+  status      String   // completed, entered-in-error, not-done
+  
+  occurrenceDate DateTime
+  recordedDate   DateTime @default(now())
+  site           String?  // e.g., "Left Arm"
+  doseQuantity   String?  // e.g., "0.5 ml"
+  note           String?
+}
+
+model VitalSign {
+  id          String   @id @default(cuid())
+  patientId   String
+  patient     PatientProfile @relation(fields: [patientId], references: [id])
+  recorderId  String?
+  recorder    DoctorProfile? @relation(fields: [recorderId], references: [id])
+  
+  type        String   // e.g., "Blood Pressure", "Heart Rate", "Body Weight"
+  value       String   // e.g., "120/80", "72", "70"
+  unit        String   // e.g., "mmHg", "bpm", "kg"
+  
+  measuredAt  DateTime
+  recordedDate DateTime @default(now())
+  note        String?
+}
+
+model LabResult {
+  id          String   @id @default(cuid())
+  patientId   String
+  patient     PatientProfile @relation(fields: [patientId], references: [id])
+  recorderId  String?
+  recorder    DoctorProfile? @relation(fields: [recorderId], references: [id])
+  
+  testName    String   // e.g., "Hemoglobin A1c"
+  code        String?  // LOINC code
+  value       String   // e.g., "5.7"
+  unit        String?  // e.g., "%"
+  range       String?  // e.g., "< 5.7"
+  flag        String?  // low, high, normal
+  
+  collectedAt DateTime?
+  recordedDate DateTime @default(now())
+  fileUrl     String?  // Link to PDF report if available
+  note        String?
+}
+
+model Procedure {
+  id          String   @id @default(cuid())
+  patientId   String
+  patient     PatientProfile @relation(fields: [patientId], references: [id])
+  recorderId  String?
+  recorder    DoctorProfile? @relation(fields: [recorderId], references: [id])
+  
+  name        String   // e.g., "Appendectomy"
+  code        String?  // CPT or SNOMED code
+  status      String   // completed, in-progress, not-done
+  
+  performedAt DateTime?
+  recordedDate DateTime @default(now())
+  outcome     String?  // successful, unsuccessful
+  note        String?
+}
+
+model FamilyHistory {
+  id          String   @id @default(cuid())
+  patientId   String
+  patient     PatientProfile @relation(fields: [patientId], references: [id])
+  
+  relationship String  // e.g., "Father", "Mother"
+  condition    String  // e.g., "Heart Disease"
+  note         String?
+  recordedDate DateTime @default(now())
+}
+
+model AuditLog {
+  id            String   @id @default(cuid())
+  timestamp     DateTime @default(now())
+  action        String
+  entityType    String
+  entityId      String
+  userId        String
+  userRole      String
+  userName      String?
+  ipAddress     String?
+  userAgent     String?
+  metadata      String?
+  status        String
+  errorMessage  String?
+  
+  reviewedBy    String?
+  reviewer      AdminProfile? @relation(fields: [reviewedBy], references: [id])
+  reviewedAt    DateTime?
+}
+
+model SystemMetrics {
+  id                    String   @id @default(cuid())
+  timestamp             DateTime @default(now())
+  activeUsers           Int      @default(0)
+  activeDoctors         Int      @default(0)
+  activePatients        Int      @default(0)
+  ongoingConsultations  Int      @default(0)
+  pendingAccessRequests Int      @default(0)
+  todayAppointments     Int      @default(0)
+  todayPrescriptions    Int      @default(0)
+  chatbotQueries        Int      @default(0)
+  averageResponseTime   Float?   
+  errorCount            Int      @default(0)
+}
+
+model SystemSettings {
+  id                    String   @id @default(cuid())
+  updatedAt             DateTime @updatedAt
+  updatedBy             String?  // Admin ID who last updated settings
+
+  // --- General Settings ---
+  platformName          String   @default("SmartMed Connect")
+  supportEmail          String   @default("support@smartmed.local")
+  maintenanceMode       Boolean  @default(false)
+
+  // --- User Registration ---
+  allowPatientSignup    Boolean  @default(true)
+  allowDoctorSignup     Boolean  @default(true)
+  requireDoctorApproval Boolean  @default(true)
+  
+  // --- Feature Toggles ---
+  enableChatbot         Boolean  @default(true)
+  enableTelemedicine    Boolean  @default(true)
+  enablePayments        Boolean  @default(false)
+  
+  // --- Security ---
+  sessionTimeoutMinutes Int      @default(60)
+  maxLoginAttempts      Int      @default(5)
+  enforce2FA            Boolean  @default(false)
+  
+  // --- Localization ---
+  defaultLanguage       String   @default("en")
+  defaultTimezone       String   @default("UTC")
+}
+
+model ChatbotSettings {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id])
+  
+  // Personality
+  tone              String   @default("friendly") // friendly, professional, casual
+  responseLength    String   @default("medium")   // brief, medium, detailed
+  language          String   @default("en")
+  
+  // Features
+  voiceEnabled      Boolean  @default(true)
+  autoGreeting      Boolean  @default(true)
+  medicalTerms      Boolean  @default(false) // Simplify medical terms
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model Otp {
+  id        String   @id @default(cuid())
+  email     String
+  code      String
+  type      String   // "signup" or "password-reset"
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  
+  @@index([email, type])
+}
